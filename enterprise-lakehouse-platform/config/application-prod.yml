@@ -1,0 +1,64 @@
+# ============================================================================
+# application-prod.yml —— 生产环境配置骨架
+# ============================================================================
+# 原则（文档第 7 节）：本文件只描述拓扑与参数，所有地址/口令一律 ${ENV_VAR}，
+# 由部署平台（K8S ConfigMap + Secret / CI 注入）提供，禁止在此写真实值。
+# 与 dev 的差异集中在：高并行度、更严格的 Checkpoint、外部化 State Backend。
+# ============================================================================
+
+mysql:
+  hostname: ${MYSQL_HOST}
+  port: ${MYSQL_PORT}
+  database: ${MYSQL_DATABASE}
+  cdc.tables: ${MYSQL_CDC_TABLES}
+  username: ${MYSQL_USER}
+  password: ${MYSQL_PASSWORD}
+
+kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+  topic:
+    ods-orders: ods.orders
+    dwd-order-detail: dwd.order_detail
+  group:
+    dwd: flink-dwd-orders
+    dws: flink-dws-orders
+
+iceberg:
+  catalog-name: lakehouse
+  # 生产建议 Hive Catalog 或 REST Catalog（多引擎共享、高可用）
+  catalog-type: ${ICEBERG_CATALOG_TYPE}
+  options:
+    uri: ${ICEBERG_CATALOG_URI}
+    users: ${ICEBERG_CATALOG_USER}
+    password: ${ICEBERG_CATALOG_PASSWORD}
+    warehouse: ${ICEBERG_WAREHOUSE}          # 如 oss://bucket/warehouse
+    io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    s3.endpoint: ${ICEBERG_S3_ENDPOINT}
+    s3.access-key-id: ${S3_ACCESS_KEY}
+    s3.secret-access-key: ${S3_SECRET_KEY}
+    client.region: ${S3_REGION}
+
+doris:
+  fenodes: ${DORIS_FENODES}
+  username: ${DORIS_USERNAME}
+  password: ${DORIS_PASSWORD}
+  database: analytics
+
+flink:
+  parallelism: ${FLINK_PARALLELISM}
+  checkpoint:
+    interval-ms: 60000
+    timeout-ms: 300000
+    min-pause-ms: 30000
+    tolerable-failures: 3
+  restart:
+    attempts: 5
+    delay-seconds: 60
+  local-time-zone: Asia/Shanghai
+  state:
+    ttl: 36 h
+
+cdc:
+  time.zone: Asia/Shanghai
+  snapshot:
+    split-size: 20000

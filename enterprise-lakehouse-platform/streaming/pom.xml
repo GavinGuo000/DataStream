@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  streaming 聚合模块：Flink 实时计算层。
+  第一期子模块：streaming-common（作业引导框架）、streaming-dwd（明细层）、streaming-dws（汇总层）。
+  streaming-etl 的清洗逻辑并入 streaming-dwd（第一期只有订单一条链路，避免空转模块）；
+  streaming-ads / streaming-feature / streaming-jobs 属后续版本，不创建空模块。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.enterprise.lakehouse</groupId>
+        <artifactId>enterprise-lakehouse-platform</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>streaming</artifactId>
+    <packaging>pom</packaging>
+    <modules>
+        <module>streaming-common</module>
+        <module>streaming-dwd</module>
+        <module>streaming-dws</module>
+    </modules>
+</project>

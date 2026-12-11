@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ingestion 聚合模块：数据采集层。
+  第一期仅实现 mysql-cdc；postgres-cdc / oracle-cdc / datax / log-collector
+  按文档 1.1 节说明属于后续版本扩展，不创建空模块（文档第 10.10 条）。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.enterprise.lakehouse</groupId>
+        <artifactId>enterprise-lakehouse-platform</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>ingestion</artifactId>
+    <packaging>pom</packaging>
+    <modules>
+        <module>mysql-cdc</module>
+    </modules>
+</project>

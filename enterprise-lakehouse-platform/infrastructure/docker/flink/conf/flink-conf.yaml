@@ -1,0 +1,33 @@
+# ============================================================================
+# flink-conf.yaml —— 本地开发 Flink 集群配置
+# 说明：docker-compose 的 FLINK_PROPERTIES 会追加覆盖同名项，
+#       本文件承载结构性配置（Web UI、类加载、S3 方案等）。
+# ============================================================================
+
+# Web UI 绑定所有网卡（容器外可访问 8081）
+rest.bind-address: 0.0.0.0
+jobmanager.bind-host: 0.0.0.0
+taskmanager.bind-host: 0.0.0.0
+taskmanager.host: flink-taskmanager
+
+# 用户代码优先加载：避免作业内 shade 的连接器与集群 lib 类冲突
+classloader.resolve-order: child-first
+
+# S3/MinIO：Iceberg 与 Checkpoint 都走 s3:// 协议
+# flink 镜像需放置 flink-s3-fs-hadoop 或依赖 iceberg-aws-bundle 的 S3FileIO；
+# 本方案 Checkpoint 用 Flink 内置 S3A 文件系统插件（镜像已含 hadoop-s3 需另行确认，
+# 若报 FileSystem 缺失，把 flink-s3-fs-hadoop-1.18.1.jar 放入 usrlib 即可）
+fs.s3a.connection.ssl.enabled: false
+
+# Checkpoint 存储目录（与 compose 中 FLINK_PROPERTIES 一致，此处兜底）
+state.backend.type: hashmap
+state.checkpoints.dir: s3://lakehouse/flink-checkpoints
+state.savepoints.dir: s3://lakehouse/flink-savepoints
+
+# 本地开发内存调低，避免小机器 OOM
+jobmanager.memory.process.size: 1600m
+taskmanager.memory.process.size: 2048m
+taskmanager.numberOfTaskSlots: 4
+
+# 日志
+env.log.dir: /opt/flink/log

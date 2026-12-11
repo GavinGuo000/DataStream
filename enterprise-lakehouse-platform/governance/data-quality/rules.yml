@@ -1,0 +1,55 @@
+# ============================================================================
+# rules.yml —— 数据质量规则配置（文档 4.7：质量规则必须配置化）
+# ============================================================================
+# 每条规则字段说明：
+#   name        规则标识（英文，日志与告警定位用）
+#   table       目标表（Doris analytics 库内表）
+#   column      检查列（部分规则类型需要）
+#   type        规则类型：
+#                 not_null      非空率检查
+#                 unique        主键唯一性检查
+#                 range         数值合法性检查（min/max）
+#                 freshness     数据延迟检查（最大事件时间距当前不超过 max_lag_minutes）
+#                 row_count     数据量波动检查（与昨日分区对比，波动率阈值）
+#   severity    ERROR（阻断下游） / WARN（仅告警）
+#   enabled     是否启用（新增表未就绪时可临时关闭）
+# ============================================================================
+
+rules:
+  - name: dwd_order_id_not_null
+    table: dwd_order_rt
+    column: order_id
+    type: not_null
+    severity: ERROR
+    enabled: true
+
+  - name: dwd_order_id_unique
+    table: dwd_order_rt
+    column: order_id
+    type: unique
+    severity: ERROR
+    enabled: true
+
+  - name: dwd_amount_valid
+    table: dwd_order_rt
+    column: amount
+    type: range
+    min: 0
+    severity: ERROR
+    enabled: true
+
+  - name: dwd_order_freshness
+    table: dwd_order_rt
+    column: order_time
+    type: freshness
+    max_lag_minutes: 60          # 实时链路延迟超过 60 分钟即告警
+    severity: WARN
+    enabled: true
+
+  - name: ads_daily_sales_rowcount_fluctuation
+    table: ads_daily_sales
+    column: dt
+    type: row_count
+    max_fluctuation: 0.8         # 与前一业务日相比订单量波动超 80% 告警
+    severity: WARN
+    enabled: true

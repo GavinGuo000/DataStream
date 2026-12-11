@@ -1,0 +1,212 @@
+# ============================================================================
+# docker-compose.yml —— 本地开发基础设施（文档第 8 节）
+# ============================================================================
+# 覆盖组件：MySQL / Kafka(KRaft) / Flink JM+TM / MinIO / PostgreSQL(Iceberg
+#           Catalog 元数据) / Doris(all-in-one) / Prometheus / Grafana
+# 镜像说明：全部使用官方镜像 + 明确 tag（文档第 8 节：不用未经验证的标签）。
+#           Doris all-in-one 资源占用较高，内存 <8G 的机器可先注释掉 doris。
+# Spark / DolphinScheduler 按文档建议作为后续扩展，不塞进本文件凑数。
+#
+# 启动：make infra-up   （读取根目录 .env）
+# ============================================================================
+
+services:
+
+  # ---------------- MySQL：业务库（CDC 数据源） ----------------
+  mysql:
+    image: mysql:8.0
+    container_name: lakehouse-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    # Flink CDC 硬性要求：binlog row 格式 + 唯一 server-id + GTID 便于恢复
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 建表脚本容器首启自动执行（01 先于 02，按文件名排序）
+      - ../../sql/mysql:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      retries: 10
+    networks: [lakehouse]
+
+  # ---------------- Kafka：消息总线（KRaft 单机，无需 ZooKeeper） ----------------
+  kafka:
+    image: bitnami/kafka:3.6
+    container_name: lakehouse-kafka
+    environment:
+      KAFKA_CFG_NODE_ID: 0
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    ports:
+      - "9094:9094"          # 宿主机调试用 EXTERNAL 监听
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 15s
+      retries: 10
+    networks: [lakehouse]
+
+  # ---------------- PostgreSQL：Iceberg JDBC Catalog 元数据 ----------------
+  postgres:
+    image: postgres:15-alpine
+    container_name: lakehouse-postgres
+    environment:
+      POSTGRES_DB: ${ICEBERG_CATALOG_DB}
+      POSTGRES_USER: ${ICEBERG_CATALOG_USER}
+      POSTGRES_PASSWORD: ${ICEBERG_CATALOG_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ICEBERG_CATALOG_USER}"]
+      interval: 10s
+      retries: 5
+    networks: [lakehouse]
+
+  # ---------------- MinIO：对象存储（Iceberg 数据文件） ----------------
+  minio:
+    image: minio/minio:RELEASE.2024-06-13T22-53-53Z
+    container_name: lakehouse-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9000:9000"          # S3 API
+      - "9001:9001"          # 控制台
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      retries: 10
+    networks: [lakehouse]
+
+  # MinIO bucket 初始化（一次性任务：创建 lakehouse 桶）
+  minio-init:
+    image: minio/mc:RELEASE.2024-06-12T17-21-42Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY} &&
+      mc mb --ignore-existing local/lakehouse &&
+      echo 'minio bucket lakehouse ready'
+      "
+    networks: [lakehouse]
+
+  # ---------------- Flink：JobManager ----------------
+  flink-jobmanager:
+    image: flink:1.18.1-scala_2.12-java11
+    container_name: lakehouse-flink-jm
+    command: jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        state.checkpoints.dir: s3://lakehouse/flink-checkpoints
+        s3.endpoint: http://minio:9000
+        s3.access-key: ${MINIO_ACCESS_KEY}
+        s3.secret-key: ${MINIO_SECRET_KEY}
+        s3.path.style.access: true
+        rest.flamegraph.enabled: true
+    ports:
+      - "8081:8081"          # Flink Web UI
+    volumes:
+      # 连接器 jar 目录（make jars 下载到此，容器启动自动加载）
+      - ./flink/usrlib:/opt/flink/usrlib
+      - ./flink/conf/flink-conf.yaml:/opt/flink/conf/flink-conf.yaml:ro
+    networks: [lakehouse]
+
+  # ---------------- Flink：TaskManager ----------------
+  flink-taskmanager:
+    image: flink:1.18.1-scala_2.12-java11
+    container_name: lakehouse-flink-tm
+    command: taskmanager
+    depends_on:
+      - flink-jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 4
+        state.checkpoints.dir: s3://lakehouse/flink-checkpoints
+        s3.endpoint: http://minio:9000
+        s3.access-key: ${MINIO_ACCESS_KEY}
+        s3.secret-key: ${MINIO_SECRET_KEY}
+        s3.path.style.access: true
+    volumes:
+      - ./flink/usrlib:/opt/flink/usrlib
+      - ./flink/conf/flink-conf.yaml:/opt/flink/conf/flink-conf.yaml:ro
+    networks: [lakehouse]
+
+  # ---------------- Doris：FE+BE all-in-one（实时分析查询） ----------------
+  doris:
+    image: apache/doris:doris-all-in-one-2.1.0
+    container_name: lakehouse-doris
+    ports:
+      - "8030:8030"          # FE HTTP
+      - "9030:9030"          # FE MySQL 协议
+      - "8040:8040"          # BE HTTP
+    volumes:
+      - doris-data:/doris-meta
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -P9030 -uroot -e 'SHOW FRONTENDS\\G' | grep -q alive"]
+      interval: 20s
+      retries: 30
+    networks: [lakehouse]
+
+  # ---------------- 监控（文档第 8 节要求） ----------------
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: lakehouse-prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks: [lakehouse]
+
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: lakehouse-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    networks: [lakehouse]
+
+# ---------------- 持久化卷（文档第 8 节要求 4） ----------------
+volumes:
+  mysql-data:
+  kafka-data:
+  pg-data:
+  minio-data:
+  doris-data:
+  grafana-data:
+
+# ---------------- 网络（文档第 8 节要求 5） ----------------
+networks:
+  lakehouse:
+    driver: bridge

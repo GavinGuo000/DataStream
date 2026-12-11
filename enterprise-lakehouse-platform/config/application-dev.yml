@@ -1,0 +1,72 @@
+# ============================================================================
+# application-dev.yml —— 本地开发环境配置（Docker Compose 网络内的服务名寻址）
+# ============================================================================
+# 加载方式：PlatformConfig 按 PLATFORM_ENV 选择本文件（默认 dev）。
+# 覆盖优先级：-D 系统属性 > 环境变量 > 本文件。
+# ${VAR} 占位符在运行时用环境变量替换 —— 密钥只存在于 .env，不进 Git。
+# ============================================================================
+
+# ---------------- MySQL（CDC 采集源） ----------------
+mysql:
+  hostname: mysql
+  port: 3306
+  database: shop
+  # 采集表清单（Flink CDC 支持多表，第一期只采订单）
+  cdc.tables: shop.orders
+  username: ${MYSQL_USER}
+  password: ${MYSQL_PASSWORD}
+
+# ---------------- Kafka ----------------
+kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+  # Topic 契约（与 docs/design/topic-design.md 对应）
+  topic:
+    ods-orders: ods.orders            # CDC 原始变更流（Debezium JSON）
+    dwd-order-detail: dwd.order_detail # 清洗后明细事件流（JSON）
+  group:
+    dwd: flink-dwd-orders             # DWD 作业消费组
+    dws: flink-dws-orders             # DWS 作业消费组
+
+# ---------------- Iceberg 湖仓 ----------------
+iceberg:
+  catalog-name: lakehouse
+  catalog-type: jdbc                  # 可切 hive / rest，仅改配置
+  options:
+    uri: jdbc:postgresql://postgres:5432/iceberg
+    users: ${ICEBERG_CATALOG_USER}
+    password: ${ICEBERG_CATALOG_PASSWORD}
+    warehouse: ${ICEBERG_WAREHOUSE}
+    io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    s3.endpoint: ${ICEBERG_S3_ENDPOINT}
+    s3.access-key-id: ${MINIO_ACCESS_KEY}
+    s3.secret-access-key: ${MINIO_SECRET_KEY}
+    client.region: us-east-1
+    s3.path-style-access: "true"
+
+# ---------------- Doris（数据服务层） ----------------
+doris:
+  fenodes: ${DORIS_FENODES}           # FE HTTP 端口（Stream Load 用）
+  username: ${DORIS_USERNAME}
+  password: ${DORIS_PASSWORD}
+  database: analytics
+
+# ---------------- Flink 运行时语义参数（文档第 6 节） ----------------
+flink:
+  parallelism: ${FLINK_PARALLELISM}
+  checkpoint:
+    interval-ms: ${FLINK_CHECKPOINT_INTERVAL_MS}
+    timeout-ms: 120000
+    min-pause-ms: 5000
+    tolerable-failures: 3
+  restart:
+    attempts: 3
+    delay-seconds: 30
+  local-time-zone: Asia/Shanghai
+  state:
+    ttl: 36 h                         # 无界状态上限，防止窗口外键值无限增长
+
+# ---------------- CDC 采集参数 ----------------
+cdc:
+  time.zone: Asia/Shanghai
+  snapshot:
+    split-size: 8000                  # 全量快照分片行数

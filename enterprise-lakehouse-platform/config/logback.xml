@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  统一日志格式（文档第 10.5 条）。
+  生产部署时随作业 jar 提交或放入 flink/conf，注意 Flink 集群自带 log4j，
+  作业内日志建议以 SLF4J API 输出、由集群日志框架统一接管。
+-->
+<configuration>
+    <!-- 控制台：本地开发与 Flink TaskManager stdout -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <!-- 统一 pattern：时间 级别 [线程] logger - 消息 -->
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 文件：滚动归档，保留 7 天（文档第 6 节：任务须支持运行日志） -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/lakehouse-job.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/lakehouse-job.%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>7</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 平台业务日志 INFO；三方框架降噪 -->
+    <logger name="com.enterprise.lakehouse" level="INFO"/>
+    <logger name="org.apache.flink" level="WARN"/>
+    <logger name="org.apache.kafka" level="WARN"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>

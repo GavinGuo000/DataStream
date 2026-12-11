@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ============================================================================
+  Enterprise Lakehouse Platform - Maven 父工程
+  ============================================================================
+  职责：
+    1. 统一管理所有 Java 子模块的依赖版本（文档 2.1 节要求：版本必须集中在父 POM 管理）。
+    2. 锁定经过验证的版本兼容矩阵，禁止子模块随意声明版本。
+
+  版本兼容矩阵（本期选定，均已核对官方兼容说明）：
+    - Java            11        Flink 1.18 官方支持 LTS
+    - Flink           1.18.1    实时计算引擎
+    - Flink CDC       3.1.1     官方声明支持 Flink 1.18（org.apache.flink 坐标）
+    - Kafka Connector 3.1.0-1.18 与 Flink 1.18 配套的独立连接器版本
+    - Iceberg         1.5.2     iceberg-flink-runtime-1.18 / iceberg-spark-runtime-3.5 均有对应产物
+    - Spark           3.5.1     离线计算（通过 PySpark 使用，不在本 POM 编译）
+    - Doris Connector 24.0.1    flink-doris-connector-1.18 适配 Flink 1.18
+
+  子模块（第一期 MVP，按文档 11 节实施顺序组织）：
+    common/common-core    公共配置加载与工具
+    common/common-model   公共数据模型
+    ingestion/mysql-cdc   MySQL CDC 采集 -> Kafka
+    streaming/streaming-common  Flink 作业引导框架
+    streaming/streaming-dwd     实时明细层（Kafka -> Iceberg）
+    streaming/streaming-dws     实时汇总层（Kafka -> Doris 窗口聚合）
+
+  注意：Flink / 连接器运行时依赖一律 scope=provided，
+  因为生产环境由 Flink 集群 lib 目录或 -C 参数提供，打进 jar 会引起类冲突。
+  ============================================================================
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.enterprise.lakehouse</groupId>
+    <artifactId>enterprise-lakehouse-platform</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>Enterprise Lakehouse Platform</name>
+
+    <modules>
+        <module>common/common-core</module>
+        <module>common/common-model</module>
+        <module>ingestion/mysql-cdc</module>
+        <module>streaming/streaming-common</module>
+        <module>streaming/streaming-dwd</module>
+        <module>streaming/streaming-dws</module>
+    </modules>
+
+    <properties>
+        <!-- 编译与编码 -->
+        <maven.compiler.source>11</maven.compiler.source>
+        <maven.compiler.target>11</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!-- 核心版本（唯一事实来源，子模块不得覆盖） -->
+        <flink.version>1.18.1</flink.version>
+        <flink.cdc.version>3.1.1</flink.cdc.version>
+        <kafka.connector.version>3.1.0-1.18</kafka.connector.version>
+        <iceberg.version>1.5.2</iceberg.version>
+        <doris.connector.version>24.0.1</doris.connector.version>
+
+        <!-- 三方库版本 -->
+        <jackson.version>2.15.3</jackson.version>
+        <snakeyaml.version>2.2</snakeyaml.version>
+        <slf4j.version>1.7.36</slf4j.version>
+        <logback.version>1.2.13</logback.version>
+        <junit.version>5.10.1</junit.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- ============ Flink 运行时（provided：由集群提供） ============ -->
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-streaming-java</artifactId>
+                <version>${flink.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-clients</artifactId>
+                <version>${flink.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-table-api-java-bridge</artifactId>
+                <version>${flink.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-table-planner-loader</artifactId>
+                <version>${flink.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-table-runtime</artifactId>
+                <version>${flink.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-connector-base</artifactId>
+                <version>${flink.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-runtime-web</artifactId>
+                <version>${flink.version}</version>
+                <scope>provided</scope>
+            </dependency>
+
+            <!-- ============ 连接器（provided：部署时放入 flink/lib 或 -C 提交） ============ -->
+            <!-- Flink CDC MySQL 连接器：org.apache.flink 坐标为 CDC 3.x 之后的正式坐标 -->
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-connector-mysql-cdc</artifactId>
+                <version>${flink.cdc.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.flink</groupId>
+                <artifactId>flink-connector-kafka</artifactId>
+                <version>${kafka.connector.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <!-- Iceberg Flink 运行时（fat jar，包含 Flink SQL Catalog 支持） -->
+            <dependency>
+                <groupId>org.apache.iceberg</groupId>
+                <artifactId>iceberg-flink-runtime-1.18</artifactId>
+                <version>${iceberg.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <!-- Doris Flink 连接器（SQL 方式：connector = 'doris'） -->
+            <dependency>
+                <groupId>org.apache.doris</groupId>
+                <artifactId>flink-doris-connector-1.18</artifactId>
+                <version>${doris.connector.version}</version>
+                <scope>provided</scope>
+            </dependency>
+
+            <!-- ============ 公共三方库（compile：打进作业 jar） ============ -->
+            <dependency>
+                <groupId>com.enterprise.lakehouse</groupId>
+                <artifactId>common-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.enterprise.lakehouse</groupId>
+                <artifactId>common-model</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.enterprise.lakehouse</groupId>
+                <artifactId>streaming-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.yaml</groupId>
+                <artifactId>snakeyaml</artifactId>
+                <version>${snakeyaml.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>${slf4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ch.qos.logback</groupId>
+                <artifactId>logback-classic</artifactId>
+                <version>${logback.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- ============ 测试 ============ -->
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit.version}</version>
+                <scope>test</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- 编译插件：统一 Java 11 -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.11.0</version>
+                </plugin>
+                <!-- 测试插件：支持 JUnit 5 -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.2.2</version>
+                </plugin>
+                <!-- 作业打包插件：将公共模块与三方依赖 shade 进作业 jar，
+                     并 relocate jackson/snakeyaml 避免与 Flink 内置类冲突 -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>3.5.1</version>
+                    <executions>
+                        <execution>
+                            <phase>package</phase>
+                            <goals><goal>shade</goal></goals>
+                            <configuration>
+                                <createDependencyReducedPom>false</createDependencyReducedPom>
+                                <transformers>
+                                    <!-- 合并 Flink 连接器的 SPI 服务声明文件，否则运行时找不到 factory -->
+                                    <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                </transformers>
+                                <filters>
+                                    <filter>
+                                        <artifact>*:*</artifact>
+                                        <excludes>
+                                            <exclude>META-INF/*.SF</exclude>
+                                            <exclude>META-INF/*.DSA</exclude>
+                                            <exclude>META-INF/*.RSA</exclude>
+                                        </excludes>
+                                    </filter>
+                                </filters>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

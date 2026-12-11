@@ -1,0 +1,62 @@
+# ============================================================================
+# application-test.yml —— 测试环境配置
+# 与 dev 结构一致，仅并行度/Checkpoint 参数贴近生产以验证行为；
+# 地址类参数仍全部来自环境变量，测试集群通过 -D 或 env 注入。
+# ============================================================================
+
+mysql:
+  hostname: ${MYSQL_HOST}
+  port: ${MYSQL_PORT}
+  database: shop
+  cdc.tables: shop.orders
+  username: ${MYSQL_USER}
+  password: ${MYSQL_PASSWORD}
+
+kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+  topic:
+    ods-orders: ods.orders
+    dwd-order-detail: dwd.order_detail
+  group:
+    dwd: flink-dwd-orders
+    dws: flink-dws-orders
+
+iceberg:
+  catalog-name: lakehouse
+  catalog-type: jdbc
+  options:
+    uri: ${ICEBERG_CATALOG_URI}
+    users: ${ICEBERG_CATALOG_USER}
+    password: ${ICEBERG_CATALOG_PASSWORD}
+    warehouse: ${ICEBERG_WAREHOUSE}
+    io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    s3.endpoint: ${ICEBERG_S3_ENDPOINT}
+    s3.access-key-id: ${MINIO_ACCESS_KEY}
+    s3.secret-access-key: ${MINIO_SECRET_KEY}
+    client.region: us-east-1
+    s3.path-style-access: "true"
+
+doris:
+  fenodes: ${DORIS_FENODES}
+  username: ${DORIS_USERNAME}
+  password: ${DORIS_PASSWORD}
+  database: analytics
+
+flink:
+  parallelism: 4
+  checkpoint:
+    interval-ms: 30000
+    timeout-ms: 120000
+    min-pause-ms: 5000
+    tolerable-failures: 3
+  restart:
+    attempts: 3
+    delay-seconds: 30
+  local-time-zone: Asia/Shanghai
+  state:
+    ttl: 36 h
+
+cdc:
+  time.zone: Asia/Shanghai
+  snapshot:
+    split-size: 10000

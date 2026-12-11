@@ -1,0 +1,30 @@
+# 构建产物
+target/
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.metals/
+.screenshots/
+
+# 环境与密钥（文档第 7 节：禁止提交真实密钥）
+.env
+*.local.yml
+
+# 本地数据卷（Docker 持久化目录）
+infrastructure/docker/volumes/
+
+# 日志
+logs/
+*.log
