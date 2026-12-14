@@ -38,6 +38,22 @@ AI 扩展
 
 **PyTorch + MLflow**
 
+## **平台架构图**
+
+![Lakehouse实时湖仓平台架构图](Lakehouse实时湖仓平台架构图.png)
+
+如上图所示，平台采用 **Lambda 混合架构 + Lakehouse** 的分层设计，核心数据流为：
+
+1. **数据采集**：Flink CDC 监听 MySQL binlog，以 Debezium JSON 写入 Kafka ODS 主题，实现全量无锁快照与增量无缝切换；
+2. **实时计算**：Flink SQL 完成 DWD 明细清洗（主键 upsert 去重）与 DWS 窗口聚合，结果同时写入 Iceberg 与 Doris；
+3. **湖仓存储**：Apache Iceberg + Parquet + MinIO/OSS 作为统一存储底座，ODS/DIM/DWD/DWS/ADS 五层建模，Flink 实时写入、Spark 离线直读，数据零搬迁；
+4. **离线计算**：Spark SQL + PySpark 读取 Iceberg 历史数据，完成维度同步、每日汇总、排行分析与历史补数，结果回写 Iceberg 并同步 Doris；
+5. **数据分析**：Doris 承载高频 OLAP 查询与 BI 报表，并通过 Iceberg Catalog 联邦查询湖内历史全量；
+6. **调度与治理**：DolphinScheduler 编排离线任务依赖，数据质量规则配置化校验，ERROR 级失败自动阻断下游链路；
+7. **基础设施**：Docker Compose 一键拉起全部组件，Prometheus + Grafana 统一监控。
+
+三条贯穿全链路的设计原则：**全链路幂等**（任意环节重放安全）、**配置驱动**（密钥仅存环境变量，切换环境不改代码）、**流批对账**（实时近似口径与离线精确口径可互相核验）。
+
 # **一、项目整体结构**
 
 项目名称：
