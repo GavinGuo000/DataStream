@@ -9,6 +9,10 @@
 --
 -- 注意：Catalog 属性名以 Doris 2.1 官方文档为准（本脚本对应
 -- apache/doris:doris-all-in-one-2.1.0）；切换 Doris 版本时先核对再执行。
+--
+-- 凭据管理（文档第 7 节）：本文件为模板，${ENV_VAR} 占位符禁止写入真实值；
+-- 由 scripts/init.sh 经 envsubst 渲染后执行，或手工执行：
+--   envsubst < sql/doris/02_sync_from_iceberg.sql | mysql -h... analytics
 -- ============================================================================
 
 -- --------------------------------------------------------------------------
@@ -17,13 +21,13 @@
 CREATE CATALOG IF NOT EXISTS lakehouse PROPERTIES (
     "type" = "iceberg",
     "iceberg.catalog.type" = "jdbc",
-    "uri" = "jdbc:postgresql://postgres:5432/iceberg",
-    "user" = "iceberg",
-    "password" = "change_me_catalog",
-    "warehouse_path" = "s3://lakehouse/warehouse",
-    "s3.endpoint" = "http://minio:9000",
-    "s3.access_key" = "minioadmin",
-    "s3.secret_key" = "minioadmin",
+    "uri" = "${ICEBERG_CATALOG_URI}",
+    "user" = "${ICEBERG_CATALOG_USER}",
+    "password" = "${ICEBERG_CATALOG_PASSWORD}",
+    "warehouse_path" = "${ICEBERG_WAREHOUSE}",
+    "s3.endpoint" = "${ICEBERG_S3_ENDPOINT}",
+    "s3.access_key" = "${MINIO_ACCESS_KEY}",
+    "s3.secret_key" = "${MINIO_SECRET_KEY}",
     "s3.region" = "us-east-1"
 );
 

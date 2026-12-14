@@ -5,9 +5,9 @@
 SHELL := /bin/bash
 COMPOSE := docker compose -f infrastructure/docker/docker-compose.yml --env-file .env
 
-.PHONY: help infra-up infra-down init health build test \
+.PHONY: help infra-up infra-down infra-reset init health build test \
         submit-cdc submit-dwd submit-dws submit-all \
-        spark-daily spark-rank spark-all quality-check jars
+        spark-daily spark-rank spark-backfill quality-check jars
 
 help: ## 列出所有目标
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk '{printf "  %-16s %s\n", $$1, $$3}'
